@@ -87,6 +87,12 @@ class HeaderSpec extends AnyFreeSpec with Matchers {
     }
   }
 
+  "Sec-WebSocket-Key should" - {
+    "reject malformed Base64 without throwing" in {
+      `Sec-WebSocket-Key`("not!base64!").isValid shouldBe false
+    }
+  }
+
   "ModeledCompanion should" - {
     "provide parseFromValueString method" - {
       "successful parse run" in {
