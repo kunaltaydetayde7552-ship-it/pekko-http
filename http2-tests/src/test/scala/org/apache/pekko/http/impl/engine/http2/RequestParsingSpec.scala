@@ -1015,25 +1015,26 @@ class RequestParsingSpec extends PekkoSpecWithMaterializer with Inside with Insp
             "content-length" -> value))
       }
 
-      "use Host as the authority when :authority is absent" in {
-        val request = parseExpectOk(Vector(
-          ":method" -> "GET",
-          ":scheme" -> "https",
-          ":path" -> "/resource",
-          "host" -> "example.org:8443"))
+    }
 
-        request.uri shouldBe Uri("https://example.org:8443/resource")
-        request.headers should contain(Host(Uri.Host("example.org"), 8443))
-      }
+    "use Host as the authority when :authority is absent" in {
+      val request = parseExpectOk(Vector(
+        ":method" -> "GET",
+        ":scheme" -> "https",
+        ":path" -> "/resource",
+        "host" -> "example.org:8443"))
 
-      "reject a request without :authority or Host" in {
-        val info = parseExpectError(Vector(
-          ":method" -> "GET",
-          ":scheme" -> "https",
-          ":path" -> "/resource"))
+      request.uri shouldBe Uri("https://example.org:8443/resource")
+      request.headers should contain(Host(Uri.Host("example.org"), 8443))
+    }
 
-        info.summary should include("must contain an ':authority' pseudo-header or a 'host' header")
-      }
+    "reject a request without :authority or Host" in {
+      val info = parseExpectError(Vector(
+        ":method" -> "GET",
+        ":scheme" -> "https",
+        ":path" -> "/resource"))
+
+      info.summary should include("must contain an ':authority' pseudo-header or a 'host' header")
     }
 
     "reject a content-length that is not plain digits or exceeds Long.MaxValue" in {
