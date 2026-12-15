@@ -429,8 +429,10 @@ private[client] object NewHostConnectionPool {
           def dispatchResponseResult(req: RequestContext, result: Try[HttpResponse]): Unit =
             logic.dispatchResponseResult(req, result)
 
-          def willCloseAfter(res: HttpResponse): Boolean = {
-            logic.willClose(res) || keepAliveTimeApplies()
+          def willCloseAfter(req: RequestContext, res: HttpResponse): Boolean = {
+            logic.willClose(res) ||
+            req.request.header[headers.Connection].exists(_.hasClose) ||
+            keepAliveTimeApplies()
           }
 
           def keepAliveTimeApplies(): Boolean = if (settings.maxConnectionLifetime.isFinite) {

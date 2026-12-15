@@ -41,7 +41,7 @@ private[pool] abstract class SlotContext extends LogHelper {
 
   def dispatchResponseResult(req: RequestContext, result: Try[HttpResponse]): Unit
 
-  def willCloseAfter(res: HttpResponse): Boolean
+  def willCloseAfter(req: RequestContext, res: HttpResponse): Boolean
 
   def settings: ConnectionPoolSettings
 }
@@ -364,7 +364,7 @@ private[pool] object SlotState {
         // Otherwise, the server may still be reading the request entity, so finish sending it before closing.
         if (serverRejectsRequestEntity(ongoingResponse) || ctx.isConnectionClosed) ToBeClosed
         else WaitingForEndOfRequestEntity
-      } else if (ctx.willCloseAfter(ongoingResponse) || ctx.isConnectionClosed)
+      } else if (ctx.willCloseAfter(ongoingRequest, ongoingResponse) || ctx.isConnectionClosed)
         ToBeClosed // when would ctx.isConnectionClose be true? what that mean that the connection has already failed before? do we need that state at all?
       else
         idle(ctx)

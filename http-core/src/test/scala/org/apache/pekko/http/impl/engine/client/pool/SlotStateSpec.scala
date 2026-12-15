@@ -68,6 +68,23 @@ class SlotStateSpec extends PekkoSpec {
       state should be(ToBeClosed)
     }
 
+    "close the connection after a request-side Connection: close" in {
+      val request = TheRequestContext.copy(
+        request = TheRequestContext.request.withHeaders(headers.Connection("close")))
+      var state: SlotState = Unconnected
+      val context = new MockSlotContext(system.log)
+      state = context.expectOpenConnection { state.onPreConnect(context) }
+      state = state.onNewRequest(context, request)
+      state = state.onConnectionAttemptSucceeded(context, outgoingConnection)
+      state = state.onRequestDispatched(context)
+      state = state.onRequestEntityCompleted(context)
+      state = state.onResponseReceived(context, HttpResponse())
+      state = state.onResponseDispatchable(context)
+      state = state.onResponseEntitySubscribed(context)
+      state = state.onResponseEntityCompleted(context)
+      state should be(ToBeClosed)
+    }
+
     "allow postponing completing the request until just after the response was received" in {
       var state: SlotState = Unconnected
       val context = new MockSlotContext(system.log)
@@ -203,7 +220,8 @@ class SlotStateSpec extends PekkoSpec {
     override def dispatchResponseResult(req: PoolFlow.RequestContext, result: Try[HttpResponse]): Unit =
       dispatchedResponse = Some(result)
 
-    override def willCloseAfter(response: HttpResponse): Boolean =
+    override def willCloseAfter(req: RequestContext, response: HttpResponse): Boolean =
+      req.request.header[headers.Connection].exists(_.hasClose) ||
       response.header[headers.Connection].exists(_.hasClose)
 
     def expectOpenConnection[T](cb: => T) = {
