@@ -123,6 +123,16 @@ class UnmarshallingSpec extends AnyFreeSpec with Matchers with BeforeAndAfterAll
         1.second.dilated) should ===("Hêllö")
     }
 
+    "should reject a missing charset when a specific non-UTF-8 charset is required" in {
+      val um = Unmarshaller.stringUnmarshaller.forContentTypes(
+        ContentTypeRange(MediaTypes.`text/plain`, HttpCharsetRange(HttpCharsets.`ISO-8859-1`)))
+
+      intercept[UnsupportedContentTypeException] {
+        Await.result(um(HttpEntity(MediaTypes.`text/plain`.withMissingCharset, "Hêllö".getBytes(StandardCharsets.UTF_8))),
+          1.second.dilated)
+      }
+    }
+
     "should handle custom media types case insensitively when matching" in {
       val `application/CuStOm`: WithFixedCharset =
         MediaType.customWithFixedCharset("application", "CuStOm", HttpCharsets.`UTF-8`)

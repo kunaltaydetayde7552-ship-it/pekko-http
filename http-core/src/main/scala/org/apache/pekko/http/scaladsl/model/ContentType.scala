@@ -25,7 +25,9 @@ final case class ContentTypeRange(mediaRange: MediaRange, charsetRange: HttpChar
   def matches(contentType: jm.ContentType) =
     convertToScala(contentType) match {
       case ContentType.Binary(mt)             => mediaRange.matches(mt)
-      case ContentType.WithMissingCharset(mt) => mediaRange.matches(mt)
+      // A missing charset is assumed to be UTF-8 when unmarshalling. Apply the same
+      // assumption while matching so an explicit charset range cannot be bypassed.
+      case ContentType.WithMissingCharset(mt) => mediaRange.matches(mt) && charsetRange.matches(HttpCharsets.`UTF-8`)
       case x: ContentType.NonBinary           => mediaRange.matches(x.mediaType) && charsetRange.matches(x.charset)
     }
 
