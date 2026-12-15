@@ -117,6 +117,9 @@ private[pool] object SlotState {
   private def serverRejectsRequestEntity(response: HttpResponse): Boolean =
     response.status.isFailure || response.header[headers.Connection].exists(_.hasClose)
 
+  private def clientRequestsConnectionClose(request: RequestContext): Boolean =
+    request.request.header[headers.Connection].exists(_.hasClose)
+
   sealed private[pool] /* to avoid warnings */ abstract class ConnectedState extends SlotState {
     def isConnected: Boolean = true
 
@@ -364,7 +367,8 @@ private[pool] object SlotState {
         // Otherwise, the server may still be reading the request entity, so finish sending it before closing.
         if (serverRejectsRequestEntity(ongoingResponse) || ctx.isConnectionClosed) ToBeClosed
         else WaitingForEndOfRequestEntity
-      } else if (ctx.willCloseAfter(ongoingResponse) || ctx.isConnectionClosed)
+      } else if (clientRequestsConnectionClose(ongoingRequest) ||
+          ctx.willCloseAfter(ongoingResponse) || ctx.isConnectionClosed)
         ToBeClosed // when would ctx.isConnectionClose be true? what that mean that the connection has already failed before? do we need that state at all?
       else
         idle(ctx)

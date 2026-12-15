@@ -652,6 +652,20 @@ class NewConnectionPoolSpec extends PekkoSpecWithMaterializer("""
     Await.result(idSum, 10.seconds.dilated) shouldEqual N * (N + 1) / 2
   }
 
+  "not reuse a connection after a request-side `Connection: close`" in new TestSetup(autoAccept = true) {
+    val (requestIn, responseOut, responseOutSub, _) = cachedHostConnectionPool[Int](maxConnections = 1)
+
+    requestIn.sendNext(HttpRequest(uri = "/close", headers = Connection("close") :: Nil) -> 1)
+    responseOutSub.request(1)
+    val (Success(first), 1) = responseOut.expectNext()
+    connNr(first) shouldEqual 1
+
+    requestIn.sendNext(HttpRequest(uri = "/next") -> 2)
+    responseOutSub.request(1)
+    val (Success(second), 2) = responseOut.expectNext()
+    connNr(second) shouldEqual 2
+  }
+
   "be able to handle 500 requests with connection termination" in new TestSetup(autoAccept = true) {
     def closeHeader(): List[Connection] =
       if (util.Random.nextInt(8) == 0) Connection("close") :: Nil
