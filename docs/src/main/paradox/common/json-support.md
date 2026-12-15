@@ -59,13 +59,19 @@ Refer to @github[this file](/http-tests/src/main/java/org/apache/pekko/http/java
 
 We also now support Jackson v3. 
 
-@@dependency [sbt,Gradle,Maven] {
+@@dependency [sbt] {
   bomGroup2="org.apache.pekko" bomArtifact2="pekko-http-bom_$scala.binary.version$" bomVersionSymbols2="PekkoHttpVersion"
   symbol="PekkoHttpVersion"
   value="$project.version$"
   group="org.apache.pekko"
   artifact="pekko-http-jackson3_$scala.binary.version$"
   version="PekkoHttpVersion"
+}
+
+@@dependency [Gradle,Maven] {
+  group="org.apache.pekko"
+  artifact="pekko-http-jackson3_$scala.binary.version$"
+  version="$project.version$"
 }
 
 `pekko-http-jackson3` works in much the same way as `pekko-http-jackson` but uses the newer
