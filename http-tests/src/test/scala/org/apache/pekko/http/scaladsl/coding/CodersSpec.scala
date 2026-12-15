@@ -77,7 +77,7 @@ class CodersSpec extends AnyWordSpec with CodecSpecSupport {
         val bytes = coder.encodeAsync(ByteString(smallText)).awaitResult(3.seconds.dilated)
         val header = RawHeader("cOnTeNt-EnCoDiNg", coder.encoding.value)
         val other = RawHeader("X-Other", "kept")
-        val request = HttpRequest(method = HttpMethods.POST, headers = List(header, other),
+        val request = HttpRequest(method = HttpMethods.POST, headers = List(header, `Content-Length`(bytes.length), other),
           entity = HttpEntity(ContentTypes.`text/plain(UTF-8)`, bytes))
 
         val decoded = coder.decodeMessage(request)
@@ -98,7 +98,7 @@ class CodersSpec extends AnyWordSpec with CodecSpecSupport {
       s"remove just the matching outer coding for $label" in {
         val inner = gzipEntity
         val encoded = Coders.Deflate.encodeAsync(inner.data).awaitResult(3.seconds.dilated)
-        val request = HttpRequest(method = HttpMethods.POST, headers = headers,
+        val request = HttpRequest(method = HttpMethods.POST, headers = `Content-Length`(encoded.length) +: headers,
           entity = HttpEntity(inner.contentType, encoded))
 
         (Coders.decodeMessage(request) should be).theSameInstanceAs(request)
@@ -134,7 +134,9 @@ class CodersSpec extends AnyWordSpec with CodecSpecSupport {
         val outerEncoder = if (outer.encoding == HttpEncodings.zstd) Coders.Zstd else Coders.Deflate
         val encoded = outerEncoder.encodeAsync(inner).awaitResult(3.seconds.dilated)
         val contentType = ContentTypes.`text/plain(UTF-8)`
-        val response = HttpResponse(StatusCodes.Accepted, headers = headers, entity = HttpEntity(contentType, encoded))
+        val response = HttpResponse(StatusCodes.Accepted,
+          headers = `Content-Length`(encoded.length) +: headers,
+          entity = HttpEntity(contentType, encoded))
 
         (Coders.Gzip.decodeMessage(response) should be).theSameInstanceAs(response)
 

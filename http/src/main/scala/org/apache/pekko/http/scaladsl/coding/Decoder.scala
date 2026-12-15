@@ -66,7 +66,8 @@ object Decoder {
     if (message.headers.exists(Encoder.isContentEncodingHeader))
       message
         .transformEntityDataBytes(decoder.decoderFlow)
-        .withHeaders(message.headers.filterNot(Encoder.isContentEncodingHeader))
+        .withHeaders(message.headers.filterNot(header =>
+          Encoder.isContentEncodingHeader(header) || Encoder.isContentLengthHeader(header)))
     else message.self
 
   // RFC 9110 §8.4.1.3: the legacy name identifies the same coding as gzip.
@@ -92,7 +93,7 @@ object Decoder {
         val replacement = if (remaining.isEmpty) Nil else List(`Content-Encoding`(remaining))
         message
           .transformEntityDataBytes(decoder.decoderFlow)
-          .withHeaders(headers.patch(index, replacement, 1))
+          .withHeaders(headers.patch(index, replacement, 1).filterNot(Encoder.isContentLengthHeader))
       } else message.self
     }
   }

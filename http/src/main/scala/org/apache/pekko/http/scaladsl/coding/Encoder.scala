@@ -83,6 +83,8 @@ object Encoder {
    * Shared by `Encoder.encodeMessage` and `Decoder.decodeMessage` to keep both sides consistent.
    */
   private[coding] val isContentEncodingHeader: HttpHeader => Boolean = _.is(`Content-Encoding`.lowercaseName)
+
+  private[coding] val isContentLengthHeader: HttpHeader => Boolean = _.is(`Content-Length`.lowercaseName)
 }
 
 /** A stateful object representing ongoing compression. */
