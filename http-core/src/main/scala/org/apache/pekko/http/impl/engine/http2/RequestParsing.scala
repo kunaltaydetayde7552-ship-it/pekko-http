@@ -27,6 +27,7 @@ import pekko.http.impl.engine.parsing.HttpHeaderParser
 import pekko.http.impl.engine.server.HttpAttributes
 import pekko.http.scaladsl.model
 import pekko.http.scaladsl.model._
+import pekko.http.scaladsl.model.headers.Host
 import pekko.http.scaladsl.model.headers.`Tls-Session-Info`
 import pekko.http.scaladsl.settings.ServerSettings
 import pekko.stream.Attributes
@@ -86,6 +87,7 @@ private[http2] object RequestParsing {
           contentType: OptionVal[ContentType],
           contentLength: Long,
           cookies: StringBuilder,
+          hostAuthority: Uri.Authority,
           headers: VectorBuilder[HttpHeader]): ParseRequestResult = {
         // Required for ordinary requests: https://www.rfc-editor.org/rfc/rfc9113.html#section-8.3.1
         checkRequiredPseudoHeader(":scheme", scheme)
@@ -115,8 +117,11 @@ private[http2] object RequestParsing {
             if (!serverSettings.http2Settings.acceptAsteriskOptions)
               parseError("Server-wide OPTIONS is disabled", ":path")
           }
-          val authorityOrDefault: Uri.Authority = if (authority == null) Uri.Authority.Empty else authority
-          Uri(scheme, authorityOrDefault, if (asterisk) Uri.Path.Empty else path, rawQueryString)
+          val effectiveAuthority = if (authority == null) hostAuthority else authority
+          if (!asterisk && effectiveAuthority == null)
+            parseError("HTTP/2 request must contain an ':authority' pseudo-header or a 'host' header", "host")
+          Uri(scheme, if (effectiveAuthority == null) Uri.Authority.Empty else effectiveAuthority,
+            if (asterisk) Uri.Path.Empty else path, rawQueryString)
         }
 
         method match {
@@ -155,10 +160,12 @@ private[http2] object RequestParsing {
           contentType: OptionVal[ContentType] = OptionVal.None,
           contentLength: Long = -1,
           cookies: StringBuilder = null,
+          hostAuthority: Uri.Authority = null,
           seenRegularHeader: Boolean = false,
           headers: VectorBuilder[HttpHeader] = new VectorBuilder[HttpHeader]): ParseRequestResult =
         if (offset == incomingHeaders.size)
-          createRequest(method, scheme, authority, pathAndRawQuery, contentType, contentLength, cookies, headers)
+          createRequest(
+            method, scheme, authority, pathAndRawQuery, contentType, contentLength, cookies, hostAuthority, headers)
         else {
           import hpack.Http2HeaderParsing._
           val (name, value) = incomingHeaders(offset)
@@ -167,32 +174,32 @@ private[http2] object RequestParsing {
               checkUniquePseudoHeader(":scheme", scheme)
               checkNoRegularHeadersBeforePseudoHeader(":scheme", seenRegularHeader)
               rec(incomingHeaders, offset + 1, method, Scheme.get(value), authority, pathAndRawQuery, contentType,
-                contentLength, cookies, seenRegularHeader, headers)
+                contentLength, cookies, hostAuthority, seenRegularHeader, headers)
 
             case ":method" =>
               checkUniquePseudoHeader(":method", method)
               checkNoRegularHeadersBeforePseudoHeader(":method", seenRegularHeader)
 
               rec(incomingHeaders, offset + 1, value, scheme, authority, pathAndRawQuery, contentType,
-                contentLength, cookies, seenRegularHeader, headers)
+                contentLength, cookies, hostAuthority, seenRegularHeader, headers)
 
             case ":path" =>
               checkUniquePseudoHeader(":path", pathAndRawQuery)
               checkNoRegularHeadersBeforePseudoHeader(":path", seenRegularHeader)
               rec(incomingHeaders, offset + 1, method, scheme, authority, PathAndQuery.get(value), contentType,
-                contentLength, cookies, seenRegularHeader, headers)
+                contentLength, cookies, hostAuthority, seenRegularHeader, headers)
 
             case ":authority" =>
               checkUniquePseudoHeader(":authority", authority)
               checkNoRegularHeadersBeforePseudoHeader(":authority", seenRegularHeader)
 
               rec(incomingHeaders, offset + 1, method, scheme, Authority.get(value), pathAndRawQuery, contentType,
-                contentLength, cookies, seenRegularHeader, headers)
+                contentLength, cookies, hostAuthority, seenRegularHeader, headers)
 
             case "content-type" =>
               if (contentType.isEmpty)
                 rec(incomingHeaders, offset + 1, method, scheme, authority, pathAndRawQuery,
-                  OptionVal.Some(ContentType.get(value)), contentLength, cookies, true, headers)
+                  OptionVal.Some(ContentType.get(value)), contentLength, cookies, hostAuthority, true, headers)
               else
                 parseError("HTTP message must not contain more than one content-type header", "content-type")
 
@@ -209,7 +216,7 @@ private[http2] object RequestParsing {
                   parseError(
                     s"content-length must be a non-negative number of at most ${Long.MaxValue}", "content-length")
                 rec(incomingHeaders, offset + 1, method, scheme, authority, pathAndRawQuery, contentType,
-                  contentLengthValue, cookies, true, headers)
+                  contentLengthValue, cookies, hostAuthority, true, headers)
               } else parseError("HTTP message must not contain more than one content-length header", "content-length")
 
             case "cookie" =>
@@ -221,11 +228,18 @@ private[http2] object RequestParsing {
               }
               cookiesBuilder.append(Cookie.get(value))
               rec(incomingHeaders, offset + 1, method, scheme, authority, pathAndRawQuery, contentType, contentLength,
-                cookiesBuilder, true, headers)
+                cookiesBuilder, hostAuthority, true, headers)
+
+            case "host" =>
+              val host = value.asInstanceOf[Host]
+              val parsedHostAuthority =
+                if (hostAuthority == null) Uri.Authority(host.host, host.port) else hostAuthority
+              rec(incomingHeaders, offset + 1, method, scheme, authority, pathAndRawQuery, contentType,
+                contentLength, cookies, parsedHostAuthority, true, headers += host)
 
             case _ =>
               rec(incomingHeaders, offset + 1, method, scheme, authority, pathAndRawQuery, contentType, contentLength,
-                cookies, true, headers += OtherHeader.get(value))
+                cookies, hostAuthority, true, headers += OtherHeader.get(value))
           }
         }
 

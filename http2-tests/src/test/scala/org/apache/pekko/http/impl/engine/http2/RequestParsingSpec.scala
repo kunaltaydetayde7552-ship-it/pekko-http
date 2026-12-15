@@ -925,7 +925,7 @@ class RequestParsingSpec extends PekkoSpecWithMaterializer with Inside with Insp
 
         request.method should ===(HttpMethods.GET)
         request.uri.scheme should ===("https")
-        request.uri.authority.host should ===(Uri.Host(""))
+        request.uri.authority.host should ===(Uri.Host("example.org"))
         request.uri.path should ===(Uri.Path./("resource"))
         request.uri.authority.port should ===(0)
         request.uri.authority.userinfo should ===("")
@@ -950,7 +950,7 @@ class RequestParsingSpec extends PekkoSpecWithMaterializer with Inside with Insp
 
         request.method should ===(HttpMethods.POST)
         request.uri.scheme should ===("https")
-        request.uri.authority.host should ===(Uri.Host(""))
+        request.uri.authority.host should ===(Uri.Host("example.org"))
         request.uri.path should ===(Uri.Path./("resource"))
         request.uri.authority.port should ===(0)
         request.uri.authority.userinfo should ===("")
@@ -1013,6 +1013,26 @@ class RequestParsingSpec extends PekkoSpecWithMaterializer with Inside with Insp
             ":authority" -> "localhost:8000",
             ":path" -> "/",
             "content-length" -> value))
+      }
+
+      "use Host as the authority when :authority is absent" in {
+        val request = parseExpectOk(Vector(
+          ":method" -> "GET",
+          ":scheme" -> "https",
+          ":path" -> "/resource",
+          "host" -> "example.org:8443"))
+
+        request.uri shouldBe Uri("https://example.org:8443/resource")
+        request.headers should contain(Host(Uri.Host("example.org"), 8443))
+      }
+
+      "reject a request without :authority or Host" in {
+        val info = parseExpectError(Vector(
+          ":method" -> "GET",
+          ":scheme" -> "https",
+          ":path" -> "/resource"))
+
+        info.summary should include("must contain an ':authority' pseudo-header or a 'host' header")
       }
     }
 
