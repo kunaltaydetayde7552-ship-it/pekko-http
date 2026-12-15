@@ -116,4 +116,26 @@ public class FormFieldsTest extends JUnitJupiterRouteTest {
         .assertStatusCode(200)
         .assertEntity("Optional[23]");
   }
+
+  @Test
+  public void testRepeatedIntFormFieldExtraction() {
+    TestRoute route =
+        testRoute(
+            formFieldList(
+                StringUnmarshallers.INTEGER,
+                "intParam",
+                values -> complete(values.toString())));
+
+    route
+        .run(urlEncodedRequest(param("intParam", "3"), param("intParam", "5")))
+        .assertStatusCode(200)
+        .assertEntity("[3, 5]");
+
+    route
+        .run(urlEncodedRequest(param("intParam", "3"), param("intParam", "not-an-int")))
+        .assertStatusCode(400)
+        .assertEntity(
+            "The form field 'intParam' was malformed:\n"
+                + "'not-an-int' is not a valid 32-bit signed integer value");
+  }
 }
